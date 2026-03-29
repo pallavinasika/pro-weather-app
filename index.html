@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pro Weather App</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+<style>
+body {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: 0.5s;
+  background: linear-gradient(135deg, #4facfe, #00f2fe);
+}
+
+.dark {
+  background: #121212;
+  color: white;
+}
+
+.card {
+  border-radius: 20px;
+  backdrop-filter: blur(15px);
+  background: rgba(255,255,255,0.2);
+  animation: fadeIn 1s ease;
+}
+
+@keyframes fadeIn {
+  from {opacity:0; transform:translateY(20px);}
+  to {opacity:1; transform:translateY(0);}
+}
+
+.weather-icon {
+  width: 70px;
+}
+
+.forecast {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+}
+
+.forecast div {
+  background: rgba(0,0,0,0.2);
+  padding: 10px;
+  border-radius: 10px;
+  min-width: 90px;
+  text-align: center;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<div class="row justify-content-center">
+<div class="col-md-6">
+
+<div class="card p-4 text-center">
+
+<h2>Weather App 🌦</h2>
+
+<button class="btn btn-sm btn-dark mb-2" onclick="toggleTheme()">Toggle Dark Mode</button>
+
+<p id="date"></p>
+
+<div class="input-group mb-2">
+<input type="text" id="city" class="form-control" placeholder="Enter city">
+<button class="btn btn-warning" onclick="getWeather()">Search</button>
+</div>
+
+<button class="btn btn-outline-dark mb-2" onclick="getLocation()">Use My Location 📍</button>
+
+<div id="recent" class="mb-2"></div>
+
+<div id="loader" style="display:none;">
+<div class="spinner-border"></div>
+</div>
+
+<p id="error" class="text-danger"></p>
+
+<div id="weatherBox" style="display:none;">
+<h3 id="cityName"></h3>
+<img id="icon" class="weather-icon">
+<h4 id="temp"></h4>
+<p id="desc"></p>
+<p id="humidity"></p>
+<p id="wind"></p>
+</div>
+
+<h5 class="mt-3">5-Day Forecast</h5>
+<div id="forecast" class="forecast"></div>
+
+</div>
+</div>
+</div>
+</div>
+
+<script>
+const apiKey = "b1c2147e3564812091a6b30f6f619082";
+
+// Date
+document.getElementById("date").innerText = new Date().toDateString();
+
+// Theme toggle
+function toggleTheme() {
+  document.body.classList.toggle("dark");
+}
+
+// Save recent searches
+function saveSearch(city) {
+  let searches = JSON.parse(localStorage.getItem("searches")) || [];
+  if (!searches.includes(city)) {
+    searches.unshift(city);
+    if (searches.length > 5) searches.pop();
+    localStorage.setItem("searches", JSON.stringify(searches));
+  }
+  showRecent();
+}
+
+// Show recent
+function showRecent() {
+  let searches = JSON.parse(localStorage.getItem("searches")) || [];
+  document.getElementById("recent").innerHTML =
+    searches.map(c => `<button class='btn btn-sm btn-outline-primary m-1' onclick="quickSearch('${c}')">${c}</button>`).join("");
+}
+showRecent();
+
+function quickSearch(city) {
+  document.getElementById("city").value = city;
+  getWeather();
+}
+
+// Background
+function setBg(desc) {
+  if (desc.includes("rain")) document.body.style.background = "linear-gradient(#373b44,#4286f4)";
+  else if (desc.includes("cloud")) document.body.style.background = "linear-gradient(#757f9a,#d7dde8)";
+  else if (desc.includes("clear")) document.body.style.background = "linear-gradient(#f7971e,#ffd200)";
+}
+
+// Fetch weather
+async function getWeather() {
+  const city = document.getElementById("city").value;
+  if (!city) return;
+
+  saveSearch(city);
+
+  fetchData(`q=${city}`);
+  fetchForecast(city);
+}
+
+// Location
+function getLocation() {
+  navigator.geolocation.getCurrentPosition(pos => {
+    fetchData(`lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`);
+  });
+}
+
+// Main weather
+async function fetchData(query) {
+  loader.style.display = "block";
+  weatherBox.style.display = "none";
+
+  try {
+    const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?${query}&appid=${apiKey}&units=metric`);
+    const data = await res.json();
+
+    cityName.innerText = data.name;
+    temp.innerText = data.main.temp + " °C";
+    desc.innerText = data.weather[0].description;
+    humidity.innerText = "Humidity: " + data.main.humidity + "%";
+    wind.innerText = "Wind: " + data.wind.speed;
+
+    icon.src = `https://openweathermap.org/img/wn/${data.weather[0].icon}.png`;
+
+    setBg(data.weather[0].description);
+
+    loader.style.display = "none";
+    weatherBox.style.display = "block";
+
+  } catch {
+    error.innerText = "Error fetching data";
+  }
+}
+
+// Forecast
+async function fetchForecast(city) {
+  const res = await fetch(`https://api.openweathermap.org/data/2.5/forecast?q=${city}&appid=${apiKey}&units=metric`);
+  const data = await res.json();
+
+  let forecastHTML = "";
+
+  for (let i = 0; i < data.list.length; i += 8) {
+    const day = data.list[i];
+    forecastHTML += `
+      <div>
+        <p>${new Date(day.dt_txt).toDateString().slice(0,3)}</p>
+        <img src="https://openweathermap.org/img/wn/${day.weather[0].icon}.png">
+        <p>${day.main.temp}°C</p>
+      </div>
+    `;
+  }
+
+  document.getElementById("forecast").innerHTML = forecastHTML;
+}
+</script>
+
+</body>
+</html>
